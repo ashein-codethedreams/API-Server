@@ -1,0 +1,17 @@
+name: Production health
+
+on: deployment_status
+
+permissions: {}
+
+jobs:
+  health:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    env:
+      DEPLOYMENT_URL: ${{ github.event.deployment_status.environment_url }}
+    steps:
+      - name: Check deployed production health
+        run: |
+          body=$(curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 20 "${DEPLOYMENT_URL%/}/health")
+          test "$body" = "OK"

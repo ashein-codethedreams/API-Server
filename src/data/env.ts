@@ -3,10 +3,10 @@ import { z } from "zod";
 
 const envSchema = z.object({
   DB_PASSWORD: z.string().min(1),
-  DB_USER: z.string(),
-  DB_HOST: z.string(),
+  DB_USER: z.string().min(1),
+  DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().min(1).max(65535),
-  DB_NAME: z.string(),
+  DB_NAME: z.string().min(1),
   JWT_SECRET: z.string().min(32),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   CORS_ORIGINS: z.string().optional().transform((origins) =>
@@ -19,8 +19,8 @@ const envSchema = z.object({
 const parsedEnv = envSchema.safeParse(process.env);
 
 if (!parsedEnv.success) {
-  console.error("Invalid environment variables:", parsedEnv.error.message);
-  process.exit(1);
+  const keys = parsedEnv.error.issues.map((issue) => issue.path.join("."));
+  throw new Error("Invalid environment variables: " + keys.join(", "));
 }
 
 export const env = parsedEnv.data;

@@ -46,7 +46,7 @@ export const HomePage = () => html`<!doctype html>
       .brand-mark { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--lime); color: var(--lime); transform: rotate(45deg); }
       .brand-mark span { transform: rotate(-45deg); font-size: 13px; }
       .top-status { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-      .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 5px rgba(216,243,106,.1); }
+      .pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
       .hero { display: grid; grid-template-columns: 1.25fr .75fr; gap: 60px; padding: 76px 0 64px; align-items: end; }
       .eyebrow { color: var(--lime); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; margin: 0 0 20px; }
       h1 { max-width: 760px; margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(48px, 8vw, 98px); font-weight: 400; line-height: .9; letter-spacing: -.07em; }
@@ -107,7 +107,7 @@ export const HomePage = () => html`<!doctype html>
       .account-email { overflow-wrap: anywhere; color: var(--cyan); font-size: 12px; }
       .todo-delete { margin-left: auto; padding: 6px 9px; border-color: var(--line); background: transparent; color: var(--coral); }
       .todo-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
-      .todo-pagination[hidden] { display: none; }
+      [hidden] { display: none !important; }
       .todo-page-label { color: var(--muted); font-size: 11px; }
       footer { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 20px 0 28px; color: var(--dim); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
       @media (max-width: 760px) {
@@ -125,7 +125,7 @@ export const HomePage = () => html`<!doctype html>
     <main class="shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="Todo API home"><span class="brand-mark"><span>H</span></span><span>TODO / API</span></a>
-        <span class="top-status"><span class="pulse"></span> service online</span>
+        <span class="top-status"><span class="pulse"></span><span id="service-status">Checking service</span></span>
       </header>
 
       <section class="hero">
@@ -201,6 +201,9 @@ export const HomePage = () => html`<!doctype html>
       const todoForm = document.getElementById('todo-create');
       let accessToken = null;
       let currentPage = 1;
+      let session = 0;
+      let listRequest = 0;
+      let signingIn = false;
 
       function setMessage(message, isError) {
         authMessage.textContent = message;
@@ -262,14 +265,18 @@ export const HomePage = () => html`<!doctype html>
           remove.textContent = 'Remove';
           remove.setAttribute('aria-label', 'Remove todo ' + todo.id);
           remove.addEventListener('click', async () => {
+            const activeSession = session;
+            remove.disabled = true;
             try {
-              await readJson(await fetch('/todos/' + todo.id, {
+              await todoRequest(await fetch('/todos/' + todo.id, {
                 method: 'DELETE',
                 headers: { Authorization: 'Bearer ' + accessToken }
-              }));
-              await loadTodos();
+              }), activeSession);
+              if (session === activeSession) await loadTodos();
             } catch (error) {
-              setMessage(error.message, true);
+              if (session === activeSession) setMessage(error.message, true);
+            } finally {
+              remove.disabled = false;
             }
           });
           row.append(id, title, remove);
@@ -279,9 +286,18 @@ export const HomePage = () => html`<!doctype html>
 
       async function loadTodos(page) {
         const requestedPage = page || currentPage;
-        const result = await readJson(await fetch('/todos?page=' + requestedPage, {
-          headers: { Authorization: 'Bearer ' + accessToken }
-        }));
+        const activeSession = session;
+        const request = ++listRequest;
+        let result;
+        try {
+          result = await todoRequest(await fetch('/todos?page=' + requestedPage, {
+            headers: { Authorization: 'Bearer ' + accessToken }
+          }), activeSession);
+        } catch (error) {
+          if (session === activeSession && request === listRequest) setMessage(error.message, true);
+          return;
+        }
+        if (session !== activeSession || request !== listRequest) return;
         if (result.pagination.totalPages > 0 && requestedPage > result.pagination.totalPages) {
           return loadTodos(result.pagination.totalPages);
         }
@@ -289,16 +305,30 @@ export const HomePage = () => html`<!doctype html>
         renderTodos(result.data, result.pagination);
       }
 
-      fetch('/health').then((response) => response.text()).then((value) => {
+      async function todoRequest(response, activeSession) {
+        if (response.status === 401 && session === activeSession) {
+          signOut('Your session expired. Sign in again.');
+        }
+        return readJson(response);
+      }
+
+      const serviceStatus = document.getElementById('service-status');
+      fetch('/health').then((response) => {
+        if (!response.ok) throw new Error('Health check failed');
+        return response.text();
+      }).then((value) => {
+        serviceStatus.textContent = 'Service online';
         healthLabel.textContent = 'responding';
         healthValue.textContent = value;
       }).catch(() => {
+        serviceStatus.textContent = 'Service unavailable';
         healthLabel.textContent = 'unavailable';
         healthValue.textContent = 'OFFLINE';
       });
 
       authForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (signingIn || accessToken) return;
         const submitter = event.submitter;
         const action = submitter && submitter.value === 'register' ? 'register' : 'login';
         const password = document.getElementById('auth-password').value;
@@ -306,7 +336,9 @@ export const HomePage = () => html`<!doctype html>
           setMessage('Use at least 12 characters to create an account.', true);
           return;
         }
-        if (submitter) submitter.disabled = true;
+        signingIn = true;
+        const buttons = authForm.querySelectorAll('button');
+        buttons.forEach((button) => { button.disabled = true; });
         setMessage(action === 'register' ? 'Creating your account...' : 'Signing in...', false);
         try {
           const result = await readJson(await fetch('/auth/' + action, {
@@ -323,60 +355,58 @@ export const HomePage = () => html`<!doctype html>
           accountPanel.hidden = false;
           document.getElementById('auth-password').value = '';
           setMessage('Signed in. Your todo data is private to your account.', false);
-          await loadTodos();
         } catch (error) {
           setMessage(error.message, true);
         } finally {
-          if (submitter) submitter.disabled = false;
+          signingIn = false;
+          buttons.forEach((button) => { button.disabled = false; });
         }
+        if (accessToken) await loadTodos();
       });
 
       todoForm.addEventListener('submit', async (event) => {
         event.preventDefault();
+        const activeSession = session;
         const submitter = todoForm.querySelector('button[type="submit"]');
         submitter.disabled = true;
         try {
-          await readJson(await fetch('/todos', {
+          await todoRequest(await fetch('/todos', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               Authorization: 'Bearer ' + accessToken
             },
             body: JSON.stringify({ title: document.getElementById('todo-title-input').value })
-          }));
+          }), activeSession);
+          if (activeSession !== session) return;
           todoForm.reset();
           setMessage('Todo added.', false);
           await loadTodos(1);
         } catch (error) {
-          setMessage(error.message, true);
+          if (session === activeSession) setMessage(error.message, true);
         } finally {
-          submitter.disabled = false;
+          if (session === activeSession) submitter.disabled = false;
         }
       });
 
-      document.getElementById('todo-previous').addEventListener('click', async () => {
-        try {
-          await loadTodos(currentPage - 1);
-        } catch (error) {
-          setMessage(error.message, true);
-        }
-      });
+      document.getElementById('todo-previous').addEventListener('click', () => loadTodos(currentPage - 1));
+      document.getElementById('todo-next').addEventListener('click', () => loadTodos(currentPage + 1));
 
-      document.getElementById('todo-next').addEventListener('click', async () => {
-        try {
-          await loadTodos(currentPage + 1);
-        } catch (error) {
-          setMessage(error.message, true);
-        }
-      });
-
-      document.getElementById('logout').addEventListener('click', () => {
+      function signOut(message) {
+        session++;
+        todoForm.reset();
+        todoForm.querySelector('button[type="submit"]').disabled = false;
+        accountEmail.textContent = '';
         accessToken = null;
         currentPage = 1;
         authForm.hidden = false;
         accountPanel.hidden = true;
         renderTodos([]);
-        setMessage('Signed out. Sign in to load your todos.', false);
+        setMessage(message, false);
+      }
+
+      document.getElementById('logout').addEventListener('click', () => {
+        signOut('Signed out. Sign in to load your todos.');
       });
     </script>
   </body>

@@ -3,10 +3,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "test": "tsc -p tsconfig.test.json && tsx --test tests/app.test.ts tests/middleware/rate-limit.test.ts",
+    "test": "tsc -p tsconfig.test.json && node --import tsx --test tests/*.test.* tests/middleware/*.test.ts",
     "build": "tsc",
-    "vercel-build": "tsc --noEmit",
-    "start": "node dist/index.js"
+    "vercel-build": "tsc -p tsconfig.vercel.json && node --import tsx scripts/check-vercel.mjs",
+    "start": "node dist/index.js",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

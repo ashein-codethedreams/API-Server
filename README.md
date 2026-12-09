@@ -7,21 +7,9 @@
    `CORS_ORIGINS` is a comma-separated allowlist for browser frontends; the
    example allows the common Vite development origins.
 3. Start the local PostgreSQL database with `docker compose up -d db`.
-4. Apply the existing schema and auth migrations in order. If the original todo
-   table has not been created yet, apply its migration first:
-
-   ```sh
-   docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < src/db/migrations/20260926160710_equal_mongoose/migration.sql
-   ```
-
-   Then apply the authentication migration:
-
-   ```sh
-   docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < src/db/migrations/20261010230200_jwt_auth/migration.sql
-   ```
-
-   Do not reapply a migration to a database where its tables/columns already
-   exist.
+4. Run `npm run db:migrate`. This also handles databases set up with the
+   original manual todo and authentication SQL. It checks existing schema
+   objects and applies missing ownership changes before recording the migration.
 5. Run the API tests with `npm test`, then start the API with `npm run dev` and
    open http://localhost:3000.
 
@@ -51,6 +39,7 @@ const authResponse = await fetch("http://localhost:3000/auth/register", {
     password: "a-long-test-password",
   }),
 });
+if (!authResponse.ok) throw new Error("Registration failed");
 const { accessToken } = await authResponse.json();
 
 const todosResponse = await fetch("http://localhost:3000/todos?page=1&limit=20", {
@@ -71,6 +60,7 @@ const api = createApiClient("http://localhost:3000", () => accessToken);
 const registration = await api.auth.register.$post({
   json: { email: "you@example.com", password: "a-long-test-password" },
 });
+if (registration.status !== 201) throw new Error("Registration failed");
 accessToken = (await registration.json()).accessToken;
 
 const todos = await api.todos.$get({ query: { page: "1", limit: "20" } });
@@ -116,3 +106,22 @@ its access token stays in memory and is cleared when signing out or reloading.
 The test suite uses the configured PostgreSQL database and removes its
 temporary accounts and todos when complete. Run it only against a development
 or test database, not a production database.
+
+## Deploying to Vercel
+
+Use the Hono framework preset and Node.js 24. In the Vercel project's
+Environment Variables settings, configure `DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD`, `DB_NAME`, and a private `JWT_SECRET` of at least 32 characters
+for each environment you deploy. Use a PostgreSQL host reachable from Vercel.
+Local Docker credentials only apply to local development. Apply migrations to
+the intended database before using account and todo endpoints.
+
+Redeploy after changing environment variables. The Vercel build invokes the
+application handler for `/` and `/health` and reports invalid configuration
+keys in the build log. After deployment, `GET /health` should return `200 OK`
+with body `OK`. This endpoint checks application startup. The GitHub push and
+pull-request checks also run the database-backed tests on disposable PostgreSQL.
+
+When GitHub receives a successful Production deployment status with a public
+deployment URL, the Production health workflow checks that deployment's
+`/health` response. Protected deployment URLs require authenticated access.

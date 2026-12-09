@@ -233,6 +233,19 @@ test("accounts receive private, paginated todo access after signing in", async (
     })
     assert.equal(invalidPage.status, 400)
     assert.equal((await invalidPage.json()).error, "Invalid query parameters")
+
+    const todoUrl = `/todos/${firstTodoId}`
+    const headers = { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }
+    const update = { method: "PUT", headers, body: JSON.stringify({ title: "updated" }) }
+    const otherHeaders = { ...headers, authorization: `Bearer ${otherToken}` }
+
+    assert.equal((await app.request(todoUrl, { ...update, headers: otherHeaders })).status, 404)
+    assert.equal((await app.request(todoUrl, { method: "DELETE", headers: otherHeaders })).status, 404)
+    assert.equal((await app.request(todoUrl, update)).status, 200)
+    const updated = await app.request(todoUrl, { headers })
+    assert.equal((await updated.json()).title, "updated")
+    assert.equal((await app.request(todoUrl, { method: "DELETE", headers })).status, 200)
+    assert.equal((await app.request(todoUrl, { headers })).status, 404)
   } finally {
     await db.delete(UserTable).where(eq(UserTable.email, email))
     await db.delete(UserTable).where(eq(UserTable.email, otherEmail))
