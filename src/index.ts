@@ -2,15 +2,11 @@ import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { env } from './data/env.ts'
 
-const runtimeEnv = (globalThis as {
-  process?: { env?: Record<string, string | undefined> }
-}).process?.env ?? {}
-
-if (!runtimeEnv.VERCEL) {
+if (!process.env.VERCEL) {
   serve({
     fetch: app.fetch,
     port: env.PORT,
-    hostname: runtimeEnv.HOST || '0.0.0.0'
+    hostname: process.env.HOST || '0.0.0.0'
   }, (info) => {
     console.log(`Server is running on http://localhost:${info.port}`)
   })

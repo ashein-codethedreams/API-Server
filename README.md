@@ -122,6 +122,6 @@ keys in the build log. After deployment, `GET /health` should return `200 OK`
 with body `OK`. This endpoint checks application startup. The GitHub push and
 pull-request checks also run the database-backed tests on disposable PostgreSQL.
 
-When GitHub receives a successful Production deployment status with a public
-deployment URL, the Production health workflow checks that deployment's
-`/health` response. Protected deployment URLs require authenticated access.
+After a successful Production deployment, the Production health workflow checks
+`/health` on the public production hostname. Set the GitHub Actions repository
+variable `PRODUCTION_URL` to use a custom production domain.

@@ -9,9 +9,13 @@ jobs:
     if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
     runs-on: ubuntu-latest
     env:
-      DEPLOYMENT_URL: ${{ github.event.deployment_status.environment_url }}
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL || 'https://api-server-hazel-rho.vercel.app' }}
     steps:
       - name: Check deployed production health
         run: |
-          body=$(curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 20 "${DEPLOYMENT_URL%/}/health")
-          test "$body" = "OK"
+          result=$(curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 20 \
+            --write-out ' %{http_code}' "${PRODUCTION_URL%/}/health")
+          if [[ "$result" != 'OK 200' ]]; then
+            echo "::error::Expected /health to return HTTP 200 with body OK."
+            exit 1
+          fi
