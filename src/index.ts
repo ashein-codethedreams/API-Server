@@ -9,7 +9,7 @@ const runtimeEnv = (globalThis as {
 if (!runtimeEnv.VERCEL) {
   serve({
     fetch: app.fetch,
-    port: env.PORT ? parseInt(env.PORT, 10) : 3000,
+    port: env.PORT,
     hostname: runtimeEnv.HOST || '0.0.0.0'
   }, (info) => {
     console.log(`Server is running on http://localhost:${info.port}`)

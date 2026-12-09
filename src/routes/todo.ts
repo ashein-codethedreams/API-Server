@@ -9,19 +9,27 @@ const app = new Hono<AppEnv>()
 
 app.use('*', requireAuth)
 
+const todoTitleSchema = z.string().trim().min(1).max(200)
 
 const createTodoSchema = z.object({
-  title: z.string(),
+  title: todoTitleSchema,
 })
 
 const updateTodoSchema = z.object({
-  title: z.string().optional(),
+  title: todoTitleSchema,
 })
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })
+
+function parseTodoId(value: string): number | undefined {
+  if (!/^\d+$/.test(value)) return undefined
+
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647 ? id : undefined
+}
 
 app.get('/', validateQuery(paginationSchema), async (c) => {
   const { page, limit } = c.req.valid('query')
@@ -47,8 +55,8 @@ app.get('/', validateQuery(paginationSchema), async (c) => {
 })
 
 app.get('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id < 1) {
+  const id = parseTodoId(c.req.param('id'))
+  if (id === undefined) {
     return c.json({ error: 'Invalid todo id' }, 400)
   }
 
@@ -70,22 +78,12 @@ app.post('/', validateJson(createTodoSchema), async (c) => {
 })
 
 app.put('/:id', validateJson(updateTodoSchema), async (c) => {
-  const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id < 1) {
+  const id = parseTodoId(c.req.param('id'))
+  if (id === undefined) {
     return c.json({ error: 'Invalid todo id' }, 400)
   }
 
   const data = c.req.valid('json')
-  if (data.title === undefined) {
-    const [todo] = await db.select().from(TodoTable)
-      .where(and(eq(TodoTable.id, id), eq(TodoTable.userId, c.get('user').id)))
-      .limit(1)
-    if (!todo) {
-      return c.json({ error: 'Todo not found' }, 404)
-    }
-    return c.json(todo)
-  }
-
   const [todo] = await db
     .update(TodoTable)
     .set(data)
@@ -98,8 +96,8 @@ app.put('/:id', validateJson(updateTodoSchema), async (c) => {
 })
 
 app.delete('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id) || id < 1) {
+  const id = parseTodoId(c.req.param('id'))
+  if (id === undefined) {
     return c.json({ error: 'Invalid todo id' }, 400)
   }
 

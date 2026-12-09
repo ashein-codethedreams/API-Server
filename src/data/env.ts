@@ -5,10 +5,10 @@ const envSchema = z.object({
   DB_PASSWORD: z.string().min(1),
   DB_USER: z.string(),
   DB_HOST: z.string(),
-  DB_PORT: z.string().transform((val) => parseInt(val, 10)),
+  DB_PORT: z.coerce.number().int().min(1).max(65535),
   DB_NAME: z.string(),
   JWT_SECRET: z.string().min(32),
-  PORT: z.string().optional(),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   CORS_ORIGINS: z.string().optional().transform((origins) =>
     origins?.split(",").map((origin) => origin.trim()).filter(Boolean) ?? [
       "http://localhost:5173",

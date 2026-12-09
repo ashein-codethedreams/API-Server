@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm"
 import { app } from "../src/app.ts"
 import { db } from "../src/db/db.ts"
 import { UserTable } from "../src/db/schema/users.ts"
-import type { AppEnv } from "../src/middleware/auth.ts"
+import { createAccessToken, type AppEnv } from "../src/middleware/auth.ts"
 import { handleAppError } from "../src/middleware/error-handler.ts"
 
 after(async () => {
@@ -24,6 +24,35 @@ test("OpenAPI documents the paginated todo response and bearer authentication", 
   })
   assert.deepEqual(document.components.schemas.TodoPage.required, ["data", "pagination"])
   assert.equal(document.components.securitySchemes.BearerAuth.scheme, "bearer")
+  assert.deepEqual(document.components.schemas.UpdateTodo.required, ["title"])
+  assert.equal(document.components.schemas.CreateTodo.properties.title.maxLength, 200)
+})
+
+test("todo requests reject invalid titles, empty updates, and malformed IDs", async () => {
+  const accessToken = await createAccessToken({ id: 1, email: "test@example.com" })
+  const headers = {
+    "content-type": "application/json",
+    authorization: `Bearer ${accessToken}`,
+  }
+
+  for (const title of ["", "   ", "x".repeat(201)]) {
+    const response = await app.request("/todos", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ title }),
+    })
+    assert.equal(response.status, 400)
+  }
+
+  const emptyUpdate = await app.request("/todos/1", {
+    method: "PUT",
+    headers,
+    body: "{}",
+  })
+  assert.equal(emptyUpdate.status, 400)
+
+  const invalidId = await app.request("/todos/not-an-id", { headers })
+  assert.equal(invalidId.status, 400)
 })
 
 test("health responses include security headers and allow configured frontend origins", async () => {

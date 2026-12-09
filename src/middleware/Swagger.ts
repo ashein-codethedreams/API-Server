@@ -180,6 +180,7 @@ const openApiDoc = {
               },
             },
           },
+          '400': { description: 'Invalid todo ID' },
           '404': {
             description: 'Todo not found',
             content: {
@@ -218,7 +219,7 @@ const openApiDoc = {
             },
           },
           '400': {
-            description: 'Invalid request body',
+            description: 'Invalid todo ID or request body',
           },
           '404': {
             description: 'Todo not found',
@@ -230,6 +231,7 @@ const openApiDoc = {
         summary: 'Delete a todo',
         security: [{ BearerAuth: [] }],
         responses: {
+          '400': { description: 'Invalid todo ID' },
           '200': {
             description: 'Todo deleted',
             content: {
@@ -333,15 +335,20 @@ const openApiDoc = {
         properties: {
           title: {
             type: 'string',
+            minLength: 1,
+            maxLength: 200,
             example: 'Learn Hono',
           },
         },
       },
       UpdateTodo: {
         type: 'object',
+        required: ['title'],
         properties: {
           title: {
             type: 'string',
+            minLength: 1,
+            maxLength: 200,
             example: 'Learn OpenAPI',
           },
         },
