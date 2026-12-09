@@ -1,5 +1,4 @@
+import { getRequestListener } from '@hono/node-server'
 import { app } from '../src/app.ts'
-import { handle } from 'hono/vercel'
 
-export default handle(app)
-
+export default getRequestListener(app.fetch)
