@@ -8,6 +8,7 @@ import { app } from "../src/app.ts"
 import { createApiClient } from "../src/client.ts"
 import { db } from "../src/db/db.ts"
 import { UserTable } from "../src/db/schema/users.ts"
+import { loginCredentialsSchema, registerCredentialsSchema } from "../src/routes/auth-schemas.ts"
 import { createAccessToken, type AppEnv } from "../src/middleware/auth.ts"
 import { handleAppError } from "../src/middleware/error-handler.ts"
 
@@ -27,6 +28,8 @@ test("OpenAPI documents the paginated todo response and bearer authentication", 
   assert.equal(document.components.securitySchemes.BearerAuth.scheme, "bearer")
   assert.deepEqual(document.components.schemas.UpdateTodo.required, ["title"])
   assert.equal(document.components.schemas.CreateTodo.properties.title.maxLength, 200)
+  assert.equal(document.paths["/auth/login"].post.requestBody.content["application/json"].schema.$ref,
+    "#/components/schemas/LoginCredentials")
 })
 
 test("todo requests reject invalid titles, empty updates, and malformed IDs", async () => {
@@ -54,6 +57,13 @@ test("todo requests reject invalid titles, empty updates, and malformed IDs", as
 
   const invalidId = await app.request("/todos/not-an-id", { headers })
   assert.equal(invalidId.status, 400)
+})
+
+test("sign-in accepts existing passwords shorter than the registration minimum", () => {
+  const credentials = { email: "person@example.com", password: "legacy" }
+
+  assert.equal(loginCredentialsSchema.safeParse(credentials).success, true)
+  assert.equal(registerCredentialsSchema.safeParse(credentials).success, false)
 })
 
 test("the typed Hono client can call the API", async () => {

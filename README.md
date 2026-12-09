@@ -27,8 +27,9 @@
 
 ## Register and sign in
 
-1. On the home page, enter an email address and a password between 12 and 128
-   characters.
+1. On the home page, enter your email and password. New accounts require a
+   password between 12 and 128 characters; signing in accepts existing
+   passwords between 1 and 128 characters.
 2. Select **Create account** to register. You will be signed in automatically.
 3. To return later, enter the same credentials and select **Sign in**.
 4. Add and remove todos in **Your workspace**. Todos are private to the account.
@@ -83,9 +84,10 @@ the API.
 
 ## Authentication
 
-Register with `POST /auth/register` or sign in with `POST /auth/login`, using
-JSON containing an email and a password of 12–128 characters. Both endpoints
-return a one-hour HS256 bearer access token. Send it as
+Register with `POST /auth/register` using an email and a 12–128 character
+password. Sign in with `POST /auth/login`; existing passwords from 1–128
+characters are accepted. Both endpoints return a one-hour HS256 bearer access
+token. Send it as
 `Authorization: Bearer <accessToken>` when calling `/todos`.
 
 Todo records belong to the authenticated user. Existing todos are left with a

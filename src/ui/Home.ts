@@ -161,7 +161,7 @@ export const HomePage = () => html`<!doctype html>
           <form id="auth-form" class="auth-form">
             <div class="auth-fields">
               <label>Email<input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="254" /></label>
-              <label>Password<input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" /></label>
+              <label>Password<input id="auth-password" name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
             </div>
             <div class="auth-actions">
               <button type="submit" value="login">Sign in</button>
@@ -301,6 +301,11 @@ export const HomePage = () => html`<!doctype html>
         event.preventDefault();
         const submitter = event.submitter;
         const action = submitter && submitter.value === 'register' ? 'register' : 'login';
+        const password = document.getElementById('auth-password').value;
+        if (action === 'register' && password.length < 12) {
+          setMessage('Use at least 12 characters to create an account.', true);
+          return;
+        }
         if (submitter) submitter.disabled = true;
         setMessage(action === 'register' ? 'Creating your account...' : 'Signing in...', false);
         try {
@@ -309,7 +314,7 @@ export const HomePage = () => html`<!doctype html>
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               email: document.getElementById('auth-email').value,
-              password: document.getElementById('auth-password').value
+              password
             })
           }));
           accessToken = result.accessToken;

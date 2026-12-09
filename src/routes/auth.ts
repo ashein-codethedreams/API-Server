@@ -1,19 +1,14 @@
 import { scrypt, randomBytes, timingSafeEqual } from "node:crypto"
 import { Hono } from "hono"
-import { z } from "zod"
 import { eq } from "drizzle-orm"
 import { db } from "../db/db.ts"
 import { UserTable } from "../db/schema/users.ts"
 import { createAccessToken } from "../middleware/auth.ts"
 import { createRateLimiter } from "../middleware/rate-limit.ts"
 import { validateJson } from "../middleware/validation.ts"
+import { loginCredentialsSchema, registerCredentialsSchema } from "./auth-schemas.ts"
 
 const passwordBytes = 64
-
-const credentialsSchema = z.object({
-  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
-  password: z.string().min(12).max(128),
-})
 
 function derivePassword(password: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -56,7 +51,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 const app = new Hono()
   .use("*", createRateLimiter({ limit: 10, windowMs: 15 * 60 * 1000 }))
-  .post("/register", validateJson(credentialsSchema), async (c) => {
+  .post("/register", validateJson(registerCredentialsSchema), async (c) => {
     const { email, password } = c.req.valid("json")
     let user: { id: number; email: string } | undefined
 
@@ -79,7 +74,7 @@ const app = new Hono()
     return c.json({ accessToken, tokenType: "Bearer", expiresIn: 3600, user }, 201)
   })
 
-  .post("/login", validateJson(credentialsSchema), async (c) => {
+  .post("/login", validateJson(loginCredentialsSchema), async (c) => {
     const { email, password } = c.req.valid("json")
     const [user] = await db.select().from(UserTable).where(eq(UserTable.email, email)).limit(1)
     if (!user || !(await verifyPassword(password, user.passwordHash))) {

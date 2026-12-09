@@ -71,7 +71,7 @@ const openApiDoc = {
           required: true,
           content: {
             'application/json': {
-              schema: { $ref: '#/components/schemas/Credentials' },
+              schema: { $ref: '#/components/schemas/LoginCredentials' },
             },
           },
         },
@@ -271,6 +271,14 @@ const openApiDoc = {
         properties: {
           email: { type: 'string', format: 'email', maxLength: 254 },
           password: { type: 'string', minLength: 12, maxLength: 128 },
+        },
+      },
+      LoginCredentials: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string', format: 'email', maxLength: 254 },
+          password: { type: 'string', minLength: 1, maxLength: 128 },
         },
       },
       AuthResponse: {
