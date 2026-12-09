@@ -14,40 +14,38 @@ import { env } from './data/env.ts'
 import { handleAppError } from './middleware/error-handler.ts'
 
 export const app = new Hono<AppEnv>()
+  .use(requestId())
+  .use('*', secureHeaders({
+    strictTransportSecurity: process.env.NODE_ENV === 'production',
+  }))
+  .use('*', cors({
+    origin: (origin) => env.CORS_ORIGINS.includes(origin) ? origin : null,
+    allowHeaders: ['Authorization', 'Content-Type'],
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    exposeHeaders: ['Retry-After', 'X-Request-Id'],
+    maxAge: 600,
+  }))
+  .onError(handleAppError)
+  .route('/auth', authRoutes)
+  .route('/todos', todoRoutes)
+  .route('/', swaggerRoutes)
+  .get('/', (c) => c.html(HomePage()))
+  .get('/ui', swaggerUI({ url: '/doc' }))
+  .get('/scalar', Scalar({ url: '/doc' }))
+  .get('/404', (c) => c.html(NotFoundPage({ path: '/404', method: 'GET' }), 404))
+  .notFound((c) => {
+    const accept = c.req.header('accept') ?? ''
+    if (accept.includes('text/html')) {
+      return c.html(NotFoundPage({ path: c.req.path, method: c.req.method }), 404)
+    }
 
-app.use(requestId())
-app.use('*', secureHeaders({
-  strictTransportSecurity: process.env.NODE_ENV === 'production',
-}))
-app.use('*', cors({
-  origin: (origin) => env.CORS_ORIGINS.includes(origin) ? origin : null,
-  allowHeaders: ['Authorization', 'Content-Type'],
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  exposeHeaders: ['Retry-After', 'X-Request-Id'],
-  maxAge: 600,
-}))
-app.onError(handleAppError)
+    return c.json({
+      error: 'Not Found',
+      message: `Cannot ${c.req.method} ${c.req.path}`,
+      requestId: c.get('requestId'),
+    }, 404)
+  })
 
-app.route('/auth', authRoutes)
-app.route('/todos', todoRoutes)
-app.route('/', swaggerRoutes)
-
-app.get('/', (c) => c.html(HomePage()))
-app.get('/ui', swaggerUI({ url: '/doc' }))
-app.get('/scalar', Scalar({ url: '/doc' }))
-app.get('/404', (c) => c.html(NotFoundPage({ path: '/404', method: 'GET' }), 404))
-
-app.notFound((c) => {
-  const accept = c.req.header('accept') ?? ''
-  if (accept.includes('text/html')) {
-    return c.html(NotFoundPage({ path: c.req.path, method: c.req.method }), 404)
-  }
-
-  return c.json({
-    error: 'Not Found',
-    message: `Cannot ${c.req.method} ${c.req.path}`,
-    requestId: c.get('requestId'),
-  }, 404)
-})
+export type AppType = typeof app
 
 export default app

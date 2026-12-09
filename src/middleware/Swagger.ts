@@ -368,9 +368,7 @@ const openApiDoc = {
 }
 
 const app = new Hono()
-// Serve the OpenAPI document
-app.get('/doc', (c) => c.json(openApiDoc))
-
-app.get('/health', (c) => c.text('OK'))
+  .get('/doc', (c) => c.json(openApiDoc))
+  .get('/health', (c) => c.text('OK'))
 
 export default app

@@ -36,6 +36,51 @@
 The browser keeps the access token in memory only. Reloading the page signs you
 out; sign in again to continue.
 
+## Use the API from a frontend
+
+The REST API works with any frontend that can send HTTP requests. For example,
+create an account and list todos with `fetch`:
+
+```js
+const authResponse = await fetch("http://localhost:3000/auth/register", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    email: "you@example.com",
+    password: "a-long-test-password",
+  }),
+});
+const { accessToken } = await authResponse.json();
+
+const todosResponse = await fetch("http://localhost:3000/todos?page=1&limit=20", {
+  headers: { Authorization: `Bearer ${accessToken}` },
+});
+const todos = await todosResponse.json();
+```
+
+For TypeScript frontends, `src/client.ts` exports a Hono RPC client inferred from
+the route handlers. Pass a token getter so requests use the latest access token:
+
+```ts
+import { createApiClient } from "./src/client";
+
+let accessToken: string | undefined;
+const api = createApiClient("http://localhost:3000", () => accessToken);
+
+const registration = await api.auth.register.$post({
+  json: { email: "you@example.com", password: "a-long-test-password" },
+});
+accessToken = (await registration.json()).accessToken;
+
+const todos = await api.todos.$get({ query: { page: "1", limit: "20" } });
+const result = await todos.json();
+```
+
+The client uses Hono RPC for typed requests and responses; the HTTP endpoints
+remain available to JavaScript, mobile, and other non-TypeScript clients. When
+your frontend runs on a different origin, add it to `CORS_ORIGINS` and restart
+the API.
+
 ## Authentication
 
 Register with `POST /auth/register` or sign in with `POST /auth/login`, using

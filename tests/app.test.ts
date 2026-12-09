@@ -5,6 +5,7 @@ import { Hono } from "hono"
 import { requestId } from "hono/request-id"
 import { eq } from "drizzle-orm"
 import { app } from "../src/app.ts"
+import { createApiClient } from "../src/client.ts"
 import { db } from "../src/db/db.ts"
 import { UserTable } from "../src/db/schema/users.ts"
 import { createAccessToken, type AppEnv } from "../src/middleware/auth.ts"
@@ -53,6 +54,31 @@ test("todo requests reject invalid titles, empty updates, and malformed IDs", as
 
   const invalidId = await app.request("/todos/not-an-id", { headers })
   assert.equal(invalidId.status, 400)
+})
+
+test("the typed Hono client can call the API", async () => {
+  let accessToken: string | undefined
+  const client = createApiClient("http://localhost", () => accessToken)
+  const registrationArgs: Parameters<typeof client.auth.register.$post>[0] = {
+    json: { email: "test@example.com", password: "a-long-test-password" },
+  }
+  const todoQuery: Parameters<typeof client.todos.$get>[0] = {
+    query: { page: "1", limit: "20" },
+  }
+  accessToken = "current-token"
+  let authorization: string | null = null
+  const response = await client.health.$get(undefined, {
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+      authorization = new Headers(init?.headers).get("authorization")
+      return app.request(input instanceof Request ? input : input.toString(), init)
+    },
+  })
+
+  assert.equal(authorization, "Bearer current-token")
+  assert.equal(response.status, 200)
+  assert.equal(await response.text(), "OK")
+  assert.equal(registrationArgs.json.email, "test@example.com")
+  assert.equal(todoQuery.query.page, "1")
 })
 
 test("health responses include security headers and allow configured frontend origins", async () => {

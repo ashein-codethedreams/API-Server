@@ -8,9 +8,7 @@ import { createAccessToken } from "../middleware/auth.ts"
 import { createRateLimiter } from "../middleware/rate-limit.ts"
 import { validateJson } from "../middleware/validation.ts"
 
-const app = new Hono()
 const passwordBytes = 64
-app.use("*", createRateLimiter({ limit: 10, windowMs: 15 * 60 * 1000 }))
 
 const credentialsSchema = z.object({
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
@@ -56,43 +54,45 @@ function isUniqueViolation(error: unknown): boolean {
   return false
 }
 
-app.post("/register", validateJson(credentialsSchema), async (c) => {
-  const { email, password } = c.req.valid("json")
-  let user: { id: number; email: string } | undefined
+const app = new Hono()
+  .use("*", createRateLimiter({ limit: 10, windowMs: 15 * 60 * 1000 }))
+  .post("/register", validateJson(credentialsSchema), async (c) => {
+    const { email, password } = c.req.valid("json")
+    let user: { id: number; email: string } | undefined
 
-  try {
-    const [createdUser] = await db.insert(UserTable)
-      .values({ email, passwordHash: await hashPassword(password) })
-      .returning({ id: UserTable.id, email: UserTable.email })
-    user = createdUser
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return c.json({ error: "An account with this email already exists" }, 409)
+    try {
+      const [createdUser] = await db.insert(UserTable)
+        .values({ email, passwordHash: await hashPassword(password) })
+        .returning({ id: UserTable.id, email: UserTable.email })
+      user = createdUser
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return c.json({ error: "An account with this email already exists" }, 409)
+      }
+      throw error
     }
-    throw error
-  }
 
-  if (!user) {
-    throw new Error("User creation did not return a record")
-  }
-  const accessToken = await createAccessToken(user)
-  return c.json({ accessToken, tokenType: "Bearer", expiresIn: 3600, user }, 201)
-})
-
-app.post("/login", validateJson(credentialsSchema), async (c) => {
-  const { email, password } = c.req.valid("json")
-  const [user] = await db.select().from(UserTable).where(eq(UserTable.email, email)).limit(1)
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    return c.json({ error: "Invalid email or password" }, 401)
-  }
-
-  const accessToken = await createAccessToken({ id: user.id, email: user.email })
-  return c.json({
-    accessToken,
-    tokenType: "Bearer",
-    expiresIn: 3600,
-    user: { id: user.id, email: user.email },
+    if (!user) {
+      throw new Error("User creation did not return a record")
+    }
+    const accessToken = await createAccessToken(user)
+    return c.json({ accessToken, tokenType: "Bearer", expiresIn: 3600, user }, 201)
   })
-})
+
+  .post("/login", validateJson(credentialsSchema), async (c) => {
+    const { email, password } = c.req.valid("json")
+    const [user] = await db.select().from(UserTable).where(eq(UserTable.email, email)).limit(1)
+    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+      return c.json({ error: "Invalid email or password" }, 401)
+    }
+
+    const accessToken = await createAccessToken({ id: user.id, email: user.email })
+    return c.json({
+      accessToken,
+      tokenType: "Bearer",
+      expiresIn: 3600,
+      user: { id: user.id, email: user.email },
+    })
+  })
 
 export default app
